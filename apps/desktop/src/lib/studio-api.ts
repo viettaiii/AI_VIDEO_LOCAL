@@ -28,6 +28,9 @@ const j = (method: string, body?: unknown): RequestInit => ({
 });
 type Body = Record<string, unknown>;
 
+export interface ImportPreview { title: string; scene_count: number; total_seconds: number; warnings: string[] }
+export interface ScenePrompts { image_prompt: string; motion_prompt: string }
+
 export const studioApi = {
   seedUaHay: () => req<{ channel_id: string; series_id: string; pilot_episode_id: string; created: Record<string, number> }>("/api/studio/seed/ua-hay", j("POST")),
   channel: (id: string) => req<ChannelFull>(`/api/channels/${id}`),
@@ -82,6 +85,13 @@ export const studioApi = {
   updateEpScene: (sid: string, b: Body) => req<EpScene>(`/api/episode-scenes/${sid}`, j("PATCH", b)),
   deleteEpScene: (sid: string) => req<void>(`/api/episode-scenes/${sid}`, { method: "DELETE" }),
   saveStoryboard: (sid: string, storyboard: string, shots: Shot[]) => req<EpScene>(`/api/episode-scenes/${sid}/storyboard`, j("PUT", { storyboard, shots })),
+  episodePrompt: (cid: string, b: { topic: string; target_seconds: number; shot_count: number }) =>
+    req<{ prompt: string }>(`/api/channels/${cid}/episode-prompt`, j("POST", b)),
+  importPreview: (cid: string, text: string) => req<ImportPreview>(`/api/channels/${cid}/episodes/import-preview`, j("POST", { text })),
+  importEpisode: (cid: string, text: string, series_id: string) =>
+    req<{ episode_id: string; warnings: string[] }>(`/api/channels/${cid}/episodes/import`, j("POST", { text, series_id })),
+  scenePrompts: (sid: string) => req<ScenePrompts>(`/api/episode-scenes/${sid}/prompts`),
+  voiceScript: (eid: string) => req<{ text: string }>(`/api/episodes/${eid}/voice-script`),
   saveDialogue: (sid: string, lines: Omit<DialogueLine, "id" | "position">[]) => req<EpScene>(`/api/episode-scenes/${sid}/dialogue`, j("PUT", { lines })),
 };
 

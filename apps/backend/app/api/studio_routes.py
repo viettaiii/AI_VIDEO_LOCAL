@@ -6,6 +6,7 @@ from sqlalchemy.orm import Session
 
 from app.api import studio_schemas as t
 from app.api.deps import get_db, get_ffmpeg, get_workspace
+from app.application import prompt_pack as pack_svc
 from app.application import studio as svc
 from app.core.errors import NotFoundError
 from app.infrastructure.ffmpeg import FFmpegAdapter
@@ -351,3 +352,40 @@ def save_storyboard(scene_id: str, body: t.StoryboardIn, db: DB):
 @router.put("/episode-scenes/{scene_id}/dialogue", response_model=t.SceneOut)
 def replace_dialogue(scene_id: str, body: t.DialogueReplace, db: DB):
     return svc.replace_dialogue(db, scene_id, [ln.model_dump() for ln in body.lines])
+
+
+# ---- prompt packs (copy to an external AI, paste the result back) --------------------------------------------
+@router.post("/channels/{channel_id}/episode-prompt")
+def episode_prompt(channel_id: str, body: t.EpisodePromptIn, db: DB) -> dict:
+    return {
+        "prompt": pack_svc.episode_prompt(db, channel_id, body.topic, body.target_seconds, body.shot_count)
+    }
+
+
+@router.post("/channels/{channel_id}/episodes/import-preview")
+def import_preview(channel_id: str, body: t.EpisodeImportIn, db: DB) -> dict:
+    parsed = pack_svc.preview_import(db, channel_id, body.text)
+    return {
+        "title": parsed.fields["title"],
+        "scene_count": len(parsed.scenes),
+        "total_seconds": sum(s.duration_seconds for s in parsed.scenes),
+        "warnings": parsed.warnings,
+    }
+
+
+@router.post("/channels/{channel_id}/episodes/import", status_code=201)
+def import_episode(channel_id: str, body: t.EpisodeImportIn, db: DB) -> dict:
+    if not body.series_id:
+        raise NotFoundError("series_id is required")
+    ep, warnings = pack_svc.import_episode(db, channel_id, body.series_id, body.text)
+    return {"episode_id": ep.id, "warnings": warnings}
+
+
+@router.get("/episode-scenes/{scene_id}/prompts")
+def scene_prompts(scene_id: str, db: DB) -> dict:
+    return pack_svc.shot_prompts(db, scene_id)
+
+
+@router.get("/episodes/{episode_id}/voice-script")
+def episode_voice_script(episode_id: str, db: DB) -> dict:
+    return {"text": pack_svc.voice_script(db, episode_id)}

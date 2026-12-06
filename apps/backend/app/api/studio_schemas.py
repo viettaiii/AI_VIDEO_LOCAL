@@ -449,3 +449,14 @@ class ChecklistItem(BaseModel):
     label: str
     done: bool
     detail: str = ""
+
+
+class EpisodePromptIn(BaseModel):
+    topic: str = Field(min_length=3, max_length=1000)
+    target_seconds: int = Field(default=73, ge=20, le=180)
+    shot_count: int = Field(default=8, ge=3, le=15)
+
+
+class EpisodeImportIn(BaseModel):
+    text: str = Field(min_length=2, max_length=200_000)
+    series_id: str | None = None
