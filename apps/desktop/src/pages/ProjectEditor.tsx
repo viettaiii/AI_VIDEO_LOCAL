@@ -29,7 +29,7 @@ export function SceneCard({
 }: {
   scene: Scene; index: number; total: number; project: ProjectDetail; selected: boolean; onSelect: () => void;
 }) {
-  const images = project.assets.filter((a) => a.kind === "image");
+  const images = project.assets.filter((a) => a.kind === "image" || a.kind === "video");
   const audio = project.assets.filter((a) => a.kind === "audio");
   const { register, handleSubmit, getValues, setValue, formState: { errors, isDirty } } = useForm<SceneForm>({
     resolver: zodResolver(sceneSchema),
@@ -47,6 +47,7 @@ export function SceneCard({
   }), inv);
   const move = useApiMutation((position: number) => api.updateScene(project.id, scene.id, { position }), inv);
   const remove = useApiMutation(() => api.deleteScene(project.id, scene.id), inv);
+  const review = useApiMutation((v: { status: "draft" | "approved" | "rejected"; note?: string }) => api.reviewScene(project.id, scene.id, v), inv);
 
   const matchVoice = () => {
     const a = audio.find((x) => x.id === getValues("voice_asset_id"));
@@ -91,8 +92,18 @@ export function SceneCard({
         </div>
         <Field label="Subtitle text (V3)" htmlFor={`sub-${scene.id}`}>
           <Textarea id={`sub-${scene.id}`} {...register("subtitle_text")} />
+          <p className="mt-1 text-xs text-muted">Leave a blank line between dialogue lines: each becomes its own subtitle, timed by text length.</p>
         </Field>
-        <Button type="submit" size="sm" disabled={!isDirty} loading={save.isPending}>Save scene</Button>
+        <div className="flex flex-wrap items-center gap-2">
+          <Button type="submit" size="sm" disabled={!isDirty} loading={save.isPending}>Save scene</Button>
+          <span className="text-xs text-muted" data-testid={`shot-status-${index}`}>
+            Shot take {scene.revision}: <strong>{scene.review_status}</strong>{scene.review_note ? ` — ${scene.review_note}` : ""}
+          </span>
+          <Button type="button" size="sm" variant="secondary" disabled={!scene.image_asset_id || scene.review_status === "approved"} loading={review.isPending}
+            onClick={() => review.mutate({ status: "approved" }, { onError: (e) => toast.error(e.message) })}>Approve shot</Button>
+          <Button type="button" size="sm" variant="ghost" disabled={scene.review_status === "rejected"}
+            onClick={() => { const note = window.prompt("Why is this shot rejected?"); if (note?.trim()) review.mutate({ status: "rejected", note }, { onError: (e) => toast.error(e.message) }); }}>Reject</Button>
+        </div>
       </form>
     </Card>
   );
@@ -101,6 +112,7 @@ export function SceneCard({
 // ---------------------------------------------------------------- preview
 function Preview({ project, scene }: { project: ProjectDetail; scene?: Scene }) {
   const img = scene?.image_asset_id ? api.assetUrl(project.id, scene.image_asset_id) : null;
+  const isVideo = project.assets.find((a) => a.id === scene?.image_asset_id)?.kind === "video";
   return (
     <div className="space-y-2">
       <div
@@ -108,7 +120,8 @@ function Preview({ project, scene }: { project: ProjectDetail; scene?: Scene }) 
         style={{ aspectRatio: `${project.width} / ${project.height}` }}
         aria-label="Scene preview"
       >
-        {img && <img src={img} alt="" className={cn("h-full w-full", project.image_fit === "cover" ? "object-cover" : "object-contain")} />}
+        {img && isVideo && <video src={img} controls muted playsInline className={cn("h-full w-full", project.image_fit === "cover" ? "object-cover" : "object-contain")} />}
+        {img && !isVideo && <img src={img} alt="" className={cn("h-full w-full", project.image_fit === "cover" ? "object-cover" : "object-contain")} />}
         {project.subtitles_enabled && scene?.subtitle_text && (
           <div className="absolute inset-x-0 bottom-[8%] px-[6%] text-center text-sm font-bold text-white [text-shadow:0_0_4px_#000]">{scene.subtitle_text}</div>
         )}
@@ -180,6 +193,35 @@ function RenderSettings({ project }: { project: ProjectDetail }) {
   );
 }
 
+function PresetBar({ project }: { project: ProjectDetail }) {
+  const apply = useApiMutation((preset: string) => api.applyPreset(project.id, preset), [["project", project.id], ["projects"]]);
+  const go = (preset: string) => apply.mutate(preset, { onSuccess: () => toast.success("Preset applied"), onError: (e) => toast.error(e.message) });
+  return (
+    <div className="flex flex-wrap gap-2 px-4 pt-4">
+      <Button size="sm" variant="secondary" onClick={() => go("vertical_short")}>Vertical short preset (1080×1920, 30 fps)</Button>
+      <Button size="sm" variant="secondary" onClick={() => go("horizontal")}>Horizontal preset (1920×1080)</Button>
+    </div>
+  );
+}
+
+function PublishInfo({ project }: { project: ProjectDetail }) {
+  const { register, handleSubmit, formState: { isDirty } } = useForm<{ title: string; caption: string; tags: string }>({
+    values: { title: project.publish_title, caption: project.publish_caption, tags: project.publish_hashtags.join(" ") },
+  });
+  const save = useApiMutation((v: { title: string; caption: string; tags: string }) => api.updateProject(project.id, {
+    publish_title: v.title, publish_caption: v.caption, publish_hashtags: v.tags.split(/[\s,]+/).filter(Boolean),
+  }), [["project", project.id]]);
+  return (
+    <form className="space-y-3 p-4" onSubmit={handleSubmit((v) => save.mutate(v, { onSuccess: () => toast.success("Publish info saved"), onError: (e) => toast.error(e.message) }))}>
+      <Field label="Title" htmlFor="pub-title"><Input id="pub-title" {...register("title")} /></Field>
+      <Field label="Caption" htmlFor="pub-cap"><Textarea id="pub-cap" {...register("caption")} /></Field>
+      <Field label="Hashtags (space separated)" htmlFor="pub-tags"><Input id="pub-tags" placeholder="uahay xomuahay" {...register("tags")} /></Field>
+      <p className="text-xs text-muted">Saved into the metadata file next to the MP4. Nothing is posted anywhere; you upload manually.</p>
+      <Button type="submit" size="sm" disabled={!isDirty} loading={save.isPending}>Save publish info</Button>
+    </form>
+  );
+}
+
 // ---------------------------------------------------------------- assets
 function AssetsPanel({ project }: { project: ProjectDetail }) {
   const input = useRef<HTMLInputElement>(null);
@@ -203,20 +245,20 @@ function AssetsPanel({ project }: { project: ProjectDetail }) {
         title={`Assets (${project.assets.length})`}
         action={
           <>
-            <input ref={input} type="file" multiple hidden aria-label="Import media files" accept=".png,.jpg,.jpeg,.webp,.bmp,.mp3,.wav,.m4a,.aac,.flac,.ogg" onChange={(e) => void onFiles(e.target.files)} />
+            <input ref={input} type="file" multiple hidden aria-label="Import media files" accept=".png,.jpg,.jpeg,.webp,.bmp,.mp4,.mov,.m4v,.webm,.mkv,.mp3,.wav,.m4a,.aac,.flac,.ogg" onChange={(e) => void onFiles(e.target.files)} />
             <Button size="sm" variant="secondary" loading={busy} onClick={() => input.current?.click()}><Upload className="h-4 w-4" /> Import</Button>
           </>
         }
       />
       <div className="max-h-72 space-y-1 overflow-y-auto p-2">
-        {project.assets.length === 0 && <p className="p-3 text-muted">Import images (PNG/JPG/WebP/BMP) and audio (MP3/WAV/M4A/AAC/FLAC/OGG).</p>}
+        {project.assets.length === 0 && <p className="p-3 text-muted">Import images (PNG/JPG/WebP/BMP), video clips (MP4/MOV/WebM/MKV) and audio (MP3/WAV/M4A/AAC/FLAC/OGG).</p>}
         {project.assets.map((a) => (
           <div key={a.id} className="flex items-center gap-2 rounded px-2 py-1 hover:bg-panel2">
-            {a.kind === "image" ? <img src={api.assetUrl(project.id, a.id)} alt="" className="h-8 w-8 rounded object-cover" /> : <span className="grid h-8 w-8 place-items-center rounded bg-panel2 text-[10px]">♪</span>}
+            {a.kind === "image" ? <img src={api.assetUrl(project.id, a.id)} alt="" className="h-8 w-8 rounded object-cover" /> : <span className="grid h-8 w-8 place-items-center rounded bg-panel2 text-[10px]">{a.kind === "video" ? "▶" : "♪"}</span>}
             <div className="min-w-0 flex-1">
               <div className="truncate">{a.original_name}</div>
               <div className="text-xs text-muted">
-                {a.kind === "image" ? `${a.width}×${a.height}` : formatDuration(a.duration_seconds ?? 0)} · {(a.size_bytes / 1024).toFixed(0)} KB
+                {a.kind !== "audio" ? `${a.width}×${a.height}${a.kind === "video" ? " · " + formatDuration(a.duration_seconds ?? 0) : ""}` : formatDuration(a.duration_seconds ?? 0)} · {(a.size_bytes / 1024).toFixed(0)} KB
               </div>
             </div>
             {a.missing && <Badge tone="FAILED">missing</Badge>}
@@ -235,20 +277,30 @@ function AssetsPanel({ project }: { project: ProjectDetail }) {
 function RendersPanel({ project }: { project: ProjectDetail }) {
   const tasks = useTasks(project.id);
   const navigate = useNavigate();
-  const start = useApiMutation(() => api.startRender(project.id), [["tasks"]]);
+  const allApproved = project.scenes.length > 0 && project.scenes.every((s) => s.review_status === "approved");
+  const start = useApiMutation((requireApproved: boolean) => api.startRender(project.id, requireApproved), [["tasks"]]);
   const active = tasks.data?.some(isActive) ?? false;
   return (
     <>
       <CardHeader
         title="Renders"
         action={
-          <Button
-            size="sm" disabled={active || project.scenes.length === 0}
-            loading={start.isPending}
-            onClick={() => start.mutate(undefined, { onSuccess: (t) => navigate(`/tasks/${t.id}`), onError: (e) => toast.error(e.message) })}
-          >
-            Render MP4
-          </Button>
+          <div className="flex gap-2">
+            <Button
+              size="sm" variant="secondary" disabled={active || !allApproved}
+              title="Only available when every shot is approved"
+              onClick={() => start.mutate(true, { onSuccess: (t) => navigate(`/tasks/${t.id}`), onError: (e) => toast.error(e.message) })}
+            >
+              Render approved only
+            </Button>
+            <Button
+              size="sm" disabled={active || project.scenes.length === 0}
+              loading={start.isPending}
+              onClick={() => start.mutate(false, { onSuccess: (t) => navigate(`/tasks/${t.id}`), onError: (e) => toast.error(e.message) })}
+            >
+              Render MP4
+            </Button>
+          </div>
         }
       />
       <div className="p-2">
@@ -307,7 +359,8 @@ export function ProjectEditorPage() {
           <Card><CardHeader title="Scene still (approximate)" /><div className="p-4"><Preview project={project} scene={sel} /></div></Card>
           <Card><AssetsPanel project={project} /></Card>
           <TracksPanel project={project} />
-          <Card><CardHeader title="Render settings" /><RenderSettings project={project} /></Card>
+          <Card><CardHeader title="Render settings" /><PresetBar project={project} /><RenderSettings project={project} /></Card>
+          <Card><CardHeader title="Publish info" /><PublishInfo project={project} /></Card>
           <Card><RendersPanel project={project} /></Card>
         </div>
       </div>

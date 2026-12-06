@@ -21,6 +21,7 @@ class SceneClip:
     image_path: str | None
     voice_path: str | None
     subtitles: list[SubtitleCue] = field(default_factory=list)
+    is_video: bool = False  # image_path points at a motion clip instead of a still
 
 
 @dataclass(frozen=True)
@@ -81,6 +82,23 @@ class SceneInput:
     image_path: str | None
     voice_path: str | None
     subtitles: list[tuple[str, int, int | None]]  # text, start_ms, end_ms|None
+    is_video: bool = False
+
+
+def split_dialogue(text: str, start_ms: int, window_ms: int) -> list[tuple[str, int, int]]:
+    """Blank-line separated blocks become separate cues, timed by text length inside the window."""
+    blocks = [b.strip() for b in text.replace("\r\n", "\n").split("\n\n") if b.strip()]
+    if len(blocks) < 2:
+        return []
+    gap = 100
+    usable = max(window_ms - gap * (len(blocks) - 1), 100 * len(blocks))
+    weights = [max(len(b), 8) for b in blocks]
+    out, cursor = [], start_ms
+    for b, w in zip(blocks, weights, strict=True):
+        length = round(usable * w / sum(weights))
+        out.append((b, cursor, cursor + length))
+        cursor += length + gap
+    return out
 
 
 def plan_timeline(
@@ -107,7 +125,12 @@ def plan_timeline(
     for i, s in enumerate(scenes):
         cues: list[SubtitleCue] = []
         if subtitles_enabled:
+            expanded: list[tuple[str, int, int | None]] = []
             for text, start_ms, end_ms in s.subtitles:
+                end_for_split = round(s.duration * 1000) if end_ms is None else end_ms
+                parts = split_dialogue(text, start_ms, end_for_split - start_ms)
+                expanded.extend(parts or [(text, start_ms, end_ms)])
+            for text, start_ms, end_ms in expanded:
                 if not text.strip():
                     continue
                 start = cursor + start_ms / 1000
@@ -115,7 +138,7 @@ def plan_timeline(
                 end = min(end, cursor + s.duration)
                 if end > start:
                     cues.append(SubtitleCue(text.strip(), start, end))
-        clips.append(SceneClip(i, s.duration, cursor, s.image_path, s.voice_path, cues))
+        clips.append(SceneClip(i, s.duration, cursor, s.image_path, s.voice_path, cues, s.is_video))
         cursor += s.duration - td
     total = cursor + td  # last scene has no overlap after it
     total = round(total, 3)

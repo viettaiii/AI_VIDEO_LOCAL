@@ -2,7 +2,7 @@ import shutil
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, File, Request, Response, UploadFile
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, JSONResponse
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
@@ -11,10 +11,12 @@ from app.api import schemas as s
 from app.api.deps import get_db, get_ffmpeg, get_runner, get_workspace
 from app.application import assets as assets_svc
 from app.application import channels as channels_svc
+from app.application import export as export_svc
 from app.application import projects as projects_svc
 from app.application import render as render_svc
 from app.application import tracks as tracks_svc
 from app.core.errors import MediaToolError, NotFoundError, ValidationFailed
+from app.domain.export import EXPORT_PRESETS
 from app.infrastructure.ffmpeg import FFmpegAdapter
 from app.infrastructure.task_runner import TaskRunner
 from app.infrastructure.workspace import Workspace
@@ -175,6 +177,11 @@ def update_scene(project_id: str, scene_id: str, body: s.SceneUpdate, db: DB):
     return _scene_out(projects_svc.update_scene(db, project_id, scene_id, data))
 
 
+@router.post("/projects/{project_id}/scenes/{scene_id}/review", response_model=s.SceneOut)
+def review_scene(project_id: str, scene_id: str, body: s.SceneReview, db: DB):
+    return _scene_out(projects_svc.review_scene(db, project_id, scene_id, body.status, body.note))
+
+
 @router.delete("/projects/{project_id}/scenes/{scene_id}", status_code=204)
 def delete_scene(project_id: str, scene_id: str, db: DB):
     projects_svc.delete_scene(db, project_id, scene_id)
@@ -245,8 +252,12 @@ def delete_asset(project_id: str, asset_id: str, db: DB, ws: WS):
 
 # ---- render tasks ----------------------------------------------------------
 @router.post("/projects/{project_id}/render", response_model=s.TaskOut, status_code=202)
-def start_render(project_id: str, request: Request, db: DB, ws: WS, ff: FF, runner: RUNNER):
-    return render_svc.start_render(db, request.app.state.session_factory, ws, ff, runner, project_id)
+def start_render(
+    project_id: str, request: Request, db: DB, ws: WS, ff: FF, runner: RUNNER, require_approved: bool = False
+):
+    return render_svc.start_render(
+        db, request.app.state.session_factory, ws, ff, runner, project_id, require_approved
+    )
 
 
 @router.get("/tasks", response_model=list[s.TaskOut])
@@ -262,6 +273,33 @@ def get_task(task_id: str, db: DB):
 @router.post("/tasks/{task_id}/cancel", response_model=s.TaskOut)
 def cancel_task(task_id: str, db: DB, runner: RUNNER):
     return render_svc.cancel_task(db, runner, task_id)
+
+
+@router.get("/export-presets")
+def export_presets() -> dict:
+    return EXPORT_PRESETS
+
+
+@router.post("/projects/{project_id}/apply-preset", response_model=s.ProjectOut)
+def apply_preset(project_id: str, body: s.PresetIn, db: DB):
+    preset = EXPORT_PRESETS.get(body.preset)
+    if preset is None:
+        raise ValidationFailed(f"Unknown preset {body.preset!r}")
+    data = {k: preset[k] for k in ("aspect_ratio", "width", "height", "fps")}
+    return projects_svc.update_project(db, project_id, data)
+
+
+@router.get("/tasks/{task_id}/qc")
+def task_qc(task_id: str, db: DB, ws: WS, ff: FF) -> dict:
+    return export_svc.run_qc(db, ws, ff, render_svc.get_task(db, task_id))
+
+
+@router.get("/tasks/{task_id}/metadata")
+def task_metadata(task_id: str, db: DB, ws: WS, ff: FF):
+    data = export_svc.build_metadata(db, ws, ff, render_svc.get_task(db, task_id))
+    return JSONResponse(
+        data, headers={"Content-Disposition": f'attachment; filename="{task_id}.metadata.json"'}
+    )
 
 
 @router.get("/tasks/{task_id}/download")

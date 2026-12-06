@@ -1,5 +1,6 @@
 import { Link, useParams } from "react-router-dom";
 import { Badge, Button, Card, CardHeader, EmptyState, ErrorBox, PageHeader, ProgressBar, Spinner } from "@/components/ui";
+import { useQuery } from "@tanstack/react-query";
 import { api, useApiMutation, useTask, useTasks } from "@/lib/api";
 import { toast } from "@/lib/toast";
 import { isActive } from "@/lib/types";
@@ -26,6 +27,20 @@ export function TasksPage() {
         ))}
       </div>
     </>
+  );
+}
+
+function QcPanel({ taskId }: { taskId: string }) {
+  const qc = useQuery({ queryKey: ["qc", taskId], queryFn: () => api.taskQc(taskId) });
+  if (qc.isLoading) return <p className="text-xs text-muted">Checking the file…</p>;
+  if (qc.error || !qc.data) return <ErrorBox error={qc.error ?? new Error("QC failed")} />;
+  return (
+    <div className="mt-2 text-sm" data-testid="qc-panel">
+      <p className="font-medium">{qc.data.passed ? "✅ Quality check passed" : "⚠️ Quality check found problems"}</p>
+      <ul className="mt-1 space-y-0.5">
+        {qc.data.checks.map((c) => <li key={c.key}>{c.ok ? "✅" : "❌"} {c.label} <span className="text-xs text-muted">{c.detail}</span></li>)}
+      </ul>
+    </div>
   );
 }
 
@@ -60,7 +75,9 @@ export function TaskDetailPage() {
               <p className="text-ok">Export complete</p>
               <p className="break-all text-xs text-muted">Workspace file: {t.output_relative_path}</p>
               <a href={api.downloadUrl(t.id)} download><Button size="sm">Download MP4</Button></a>
+              <a href={api.metadataUrl(t.id)} download className="ml-2"><Button size="sm" variant="secondary">Download metadata (JSON)</Button></a>
               <video controls src={api.downloadUrl(t.id)} className="mt-2 max-h-96 rounded" />
+              <QcPanel taskId={t.id} />
             </div>
           )}
           <dl className="grid grid-cols-2 gap-1 text-xs text-muted">

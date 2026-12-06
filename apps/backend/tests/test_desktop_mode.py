@@ -167,7 +167,12 @@ def test_sidecar_refuses_to_start_without_workspace(tmp_path):
     env = _env(tmp_path)
     del env["LACS_WORKSPACE_ROOT"]
     p = subprocess.run(
-        [sys.executable, "-m", "app.desktop"], cwd=BACKEND_DIR, env=env, capture_output=True, text=True, timeout=30
+        [sys.executable, "-m", "app.desktop"],
+        cwd=BACKEND_DIR,
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=30,
     )
     assert p.returncode != 0 and "LACS_WORKSPACE_ROOT" in p.stderr
 

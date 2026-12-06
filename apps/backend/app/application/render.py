@@ -55,7 +55,7 @@ def _resolve_asset(
     path = ws.resolve(a.relative_path)
     try:  # pre-flight: the file may have been altered since import
         info = ff.probe(path)
-        ok = bool(info.width and info.height) if a.kind == "image" else info.has_audio
+        ok = bool(info.width and info.height) if a.kind in ("image", "video") else info.has_audio
     except AppError:
         ok = False
     if not ok:
@@ -70,12 +70,14 @@ def prepare_spec(db: Session, ws: Workspace, ff: FFmpegAdapter, project: Project
     missing: list[str] = []
     scenes = []
     for s in project.scenes:
+        visual = db.get(MediaAsset, s.image_asset_id) if s.image_asset_id else None
         scenes.append(
             SceneInput(
                 duration=s.duration_seconds,
                 image_path=_resolve_asset(db, ws, ff, s.image_asset_id, missing),
                 voice_path=_resolve_asset(db, ws, ff, s.voice_asset_id, missing),
                 subtitles=[(st.text, st.start_ms, st.end_ms) for st in s.subtitles],
+                is_video=bool(visual and visual.kind == "video"),
             )
         )
     music = _resolve_asset(db, ws, ff, project.music_asset_id, missing)
@@ -118,6 +120,7 @@ def start_render(
     ff: FFmpegAdapter,
     runner: TaskRunner,
     project_id: str,
+    require_approved: bool = False,
 ) -> RenderTask:
     project = db.get(Project, project_id)
     if project is None:
@@ -126,6 +129,10 @@ def start_render(
         select(RenderTask.id).where(RenderTask.project_id == project_id, RenderTask.status.in_(ACTIVE))
     ):
         raise ConflictError("A render is already in progress for this project")
+    if require_approved:
+        pending = [str(i + 1) for i, sc in enumerate(project.scenes) if sc.review_status != "approved"]
+        if pending:
+            raise ValidationFailed("Shots not approved yet: " + ", ".join(pending))
     ff.check()  # clear error if FFmpeg is missing; never simulate success
     spec = prepare_spec(db, ws, ff, project)
     task = RenderTask(

@@ -84,8 +84,9 @@ def _check_asset(db: Session, project_id: str, asset_id: str | None, kind: str) 
     if asset_id is None:
         return
     a = db.get(MediaAsset, asset_id)
-    if a is None or a.project_id != project_id or a.kind != kind:
-        raise ValidationFailed(f"Asset must be an existing {kind} asset of this project")
+    allowed = ("image", "video") if kind == "visual" else (kind,)
+    if a is None or a.project_id != project_id or a.kind not in allowed:
+        raise ValidationFailed(f"Asset must be an existing {' or '.join(allowed)} asset of this project")
 
 
 def _check_duration(d: float) -> None:
@@ -119,7 +120,7 @@ def create_scene(db: Session, project_id: str, data: dict) -> Scene:
     p = get_project(db, project_id)
     subtitle_text = data.pop("subtitle_text", None)
     _check_duration(data.get("duration_seconds", 3.0))
-    _check_asset(db, p.id, data.get("image_asset_id"), "image")
+    _check_asset(db, p.id, data.get("image_asset_id"), "visual")
     _check_asset(db, p.id, data.get("voice_asset_id"), "audio")
     scene = Scene(project_id=p.id, position=len(p.scenes), **data)
     _set_subtitle(scene, subtitle_text)
@@ -141,10 +142,13 @@ def update_scene(db: Session, project_id: str, scene_id: str, data: dict) -> Sce
     if "duration_seconds" in data:
         _check_duration(data["duration_seconds"])
     if "image_asset_id" in data:
-        _check_asset(db, project_id, data["image_asset_id"], "image")
+        _check_asset(db, project_id, data["image_asset_id"], "visual")
     if "voice_asset_id" in data:
         _check_asset(db, project_id, data["voice_asset_id"], "audio")
     new_pos = data.pop("position", None)
+    if "image_asset_id" in data and data["image_asset_id"] != s.image_asset_id:
+        s.revision += 1  # new visual = new take; earlier approval no longer applies
+        s.review_status, s.review_note = "draft", ""
     for k, v in data.items():
         setattr(s, k, v)
     _set_subtitle(s, subtitle_text)
@@ -154,6 +158,18 @@ def update_scene(db: Session, project_id: str, scene_id: str, data: dict) -> Sce
         siblings.insert(new_pos, s)
         for i, x in enumerate(siblings):
             x.position = i
+    db.commit()
+    return s
+
+
+def review_scene(db: Session, project_id: str, scene_id: str, status: str, note: str) -> Scene:
+    s = get_scene(db, project_id, scene_id)
+    note = note.strip()
+    if status == "approved" and not s.image_asset_id:
+        raise ValidationFailed("Cannot approve a shot that has no image or clip")
+    if status == "rejected" and not note:
+        raise ValidationFailed("Say why the shot is rejected so it can be redone")
+    s.review_status, s.review_note = status, note
     db.commit()
     return s
 

@@ -29,6 +29,7 @@ const j = (method: string, body?: unknown): RequestInit => ({
 type Body = Record<string, unknown>;
 
 export const studioApi = {
+  seedUaHay: () => req<{ channel_id: string; series_id: string; pilot_episode_id: string; created: Record<string, number> }>("/api/studio/seed/ua-hay", j("POST")),
   channel: (id: string) => req<ChannelFull>(`/api/channels/${id}`),
   updateChannel: (id: string, b: Body) => req<ChannelFull>(`/api/channels/${id}`, j("PATCH", b)),
   archiveChannel: (id: string) => req<unknown>(`/api/channels/${id}/archive`, j("POST")),

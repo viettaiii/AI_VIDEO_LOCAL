@@ -25,6 +25,9 @@ class ProbeResult:
     has_video: bool
     has_audio: bool
     codec: str | None
+    fps: float | None = None
+    audio_codec: str | None = None
+    pix_fmt: str | None = None
 
 
 @dataclass(frozen=True)
@@ -36,6 +39,14 @@ class RenderSpec:
     image_fit: str
     has_subtitles: bool
     ass_filename: str  # relative to the ffmpeg working directory
+
+
+def _parse_rate(raw: str | None) -> float | None:
+    try:
+        num, _, den = (raw or "").partition("/")
+        return float(num) / float(den or 1) if float(den or 1) else None
+    except ValueError:
+        return None
 
 
 class RenderCancelled(Exception):
@@ -97,6 +108,9 @@ class FFmpegAdapter:
             has_video=video is not None,
             has_audio=audio is not None,
             codec=(video or audio or {}).get("codec_name"),
+            fps=_parse_rate(video.get("avg_frame_rate")) if video else None,
+            audio_codec=audio.get("codec_name") if audio else None,
+            pix_fmt=video.get("pix_fmt") if video else None,
         )
 
     # ---- argument building (pure) -----------------------------------
@@ -108,7 +122,10 @@ class FFmpegAdapter:
 
         # video inputs
         for clip in tl.clips:
-            if clip.image_path:
+            if clip.image_path and clip.is_video:
+                # motion clip: decoded as-is; the filter graph trims or holds the last frame to fit the scene
+                args += ["-i", clip.image_path]
+            elif clip.image_path:
                 args += [
                     "-loop",
                     "1",
@@ -158,12 +175,16 @@ class FFmpegAdapter:
 
         # filter graph
         f: list[str] = []
-        for i, _clip in enumerate(tl.clips):
+        for i, clip in enumerate(tl.clips):
             if spec.image_fit == "cover":
                 fit = f"scale={w}:{h}:force_original_aspect_ratio=increase,crop={w}:{h}"
             else:
                 fit = f"scale={w}:{h}:force_original_aspect_ratio=decrease,pad={w}:{h}:(ow-iw)/2:(oh-ih)/2:color=black"
-            f.append(f"[{i}:v]{fit},setsar=1,fps={fps},format=yuv420p[v{i}]")
+            if clip.is_video:  # constant fps, hold the last frame if shorter than the scene, cut if longer
+                pre = f"fps={fps},tpad=stop_mode=clone:stop_duration={clip.duration:.3f},trim=duration={clip.duration:.3f},setpts=PTS-STARTPTS,"
+                f.append(f"[{i}:v]{pre}{fit},setsar=1,format=yuv420p[v{i}]")
+            else:
+                f.append(f"[{i}:v]{fit},setsar=1,fps={fps},format=yuv420p[v{i}]")
         if n == 1:
             last = "v0"
         elif tl.transition == "fade":

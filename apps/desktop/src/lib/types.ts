@@ -20,11 +20,14 @@ export interface Scene {
   image_asset_id: string | null;
   voice_asset_id: string | null;
   subtitle_text: string;
+  review_status: "draft" | "approved" | "rejected";
+  review_note: string;
+  revision: number;
 }
 
 export interface Asset {
   id: string;
-  kind: "image" | "audio";
+  kind: "image" | "audio" | "video";
   original_name: string;
   size_bytes: number;
   duration_seconds: number | null;
@@ -49,8 +52,16 @@ export interface Project {
   subtitles_enabled: boolean;
   music_asset_id: string | null;
   music_volume: number;
+  publish_title: string;
+  publish_caption: string;
+  publish_hashtags: string[];
   created_at: string;
   updated_at: string;
+}
+
+export interface QcResult {
+  passed: boolean;
+  checks: { key: string; label: string; ok: boolean; detail: string }[];
 }
 
 export interface Overlay {

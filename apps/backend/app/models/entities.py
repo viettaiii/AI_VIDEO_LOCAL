@@ -49,6 +49,9 @@ class Project(Base, Timestamped):
     # Plain column (no FK) to avoid a projects<->media_assets FK cycle; validated in the service layer.
     music_asset_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
     music_volume: Mapped[float] = mapped_column(Float, default=0.25)
+    publish_title: Mapped[str] = mapped_column(String(300), default="", server_default="")
+    publish_caption: Mapped[str] = mapped_column(Text, default="", server_default="")
+    publish_hashtags: Mapped[list] = mapped_column(JSON, default=list)
     channel: Mapped[Channel] = relationship(back_populates="projects")
     scenes: Mapped[list["Scene"]] = relationship(
         back_populates="project", cascade="all, delete-orphan", order_by="Scene.position"
@@ -94,6 +97,11 @@ class Scene(Base, Timestamped):
     voice_asset_id: Mapped[str | None] = mapped_column(
         ForeignKey("media_assets.id", ondelete="SET NULL"), nullable=True
     )
+    review_status: Mapped[str] = mapped_column(String(16), default="draft", server_default="draft")
+    review_note: Mapped[str] = mapped_column(Text, default="", server_default="")
+    revision: Mapped[int] = mapped_column(
+        Integer, default=1, server_default="1"
+    )  # bumps when the visual changes
     project: Mapped[Project] = relationship(back_populates="scenes")
     subtitles: Mapped[list["Subtitle"]] = relationship(
         back_populates="scene", cascade="all, delete-orphan", order_by="Subtitle.start_ms"

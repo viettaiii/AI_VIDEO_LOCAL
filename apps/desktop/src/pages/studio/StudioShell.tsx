@@ -4,7 +4,7 @@ import { useChannelFull } from "@/lib/studio-api";
 import { cn } from "@/lib/utils";
 
 const tabs = [
-  ["", "Overview"], ["brand", "Brand"], ["series", "Series"], ["characters", "Characters"], ["world", "World"], ["episodes", "Episodes"],
+  ["episodes", "Episodes"], ["characters", "Characters"], ["world", "World"],
 ] as const;
 
 /** Wraps every channel-studio page: channel title + tab bar. Pages read :channelId from the URL. */
@@ -21,7 +21,7 @@ export function StudioShell() {
       </div>
       <nav className="mb-6 flex gap-1 border-b border-line" aria-label="Channel sections">
         {tabs.map(([to, label]) => (
-          <NavLink key={to} to={to === "" ? `/studio/${channelId}` : `/studio/${channelId}/${to}`} end={to === ""}
+          <NavLink key={to} to={`/studio/${channelId}/${to}`}
             className={({ isActive }) => cn("-mb-px border-b-2 px-3 py-2 text-sm", isActive ? "border-accent text-fg" : "border-transparent text-muted hover:text-fg")}>
             {label}
           </NavLink>

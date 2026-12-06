@@ -89,7 +89,7 @@ describe("project editor", () => {
     ...project,
     overlays: [],
     sound_effects: [],
-    scenes: [{ id: "s1", position: 0, title: "Intro", duration_seconds: 3, image_asset_id: "a1", voice_asset_id: "a2", subtitle_text: "Xin chào" }],
+    scenes: [{ id: "s1", position: 0, title: "Intro", duration_seconds: 3, image_asset_id: "a1", voice_asset_id: "a2", subtitle_text: "Xin chào", review_status: "draft", review_note: "", revision: 1 }],
     assets: [
       { id: "a1", kind: "image", original_name: "red.png", size_bytes: 1000, duration_seconds: null, width: 320, height: 240, created_at: "", missing: false },
       { id: "a2", kind: "audio", original_name: "voice.wav", size_bytes: 5000, duration_seconds: 4.26, width: null, height: null, created_at: "", missing: false },
@@ -101,7 +101,8 @@ describe("project editor", () => {
       if (c.path === "/api/projects/p1" && c.method === "GET") return { body: detail };
       if (c.path === "/api/projects/p1/scenes/s1" && c.method === "PATCH") return { body: { ...detail.scenes[0], ...(c.body as object) } };
       if (c.path === "/api/projects/p1/scenes" && c.method === "POST") return { status: 201, body: {} };
-      if (c.path === "/api/projects/p1/render") return { status: 202, body: task };
+      if (c.path === "/api/projects/p1/scenes/s1/review") return { body: { ...detail.scenes[0], review_status: (c.body as { status: string }).status } };
+      if (c.path.startsWith("/api/projects/p1/render")) return { status: 202, body: task };
       if (c.path === `/api/tasks/${task.id}`) return { body: task };
       if (c.path.startsWith("/api/tasks")) return { body: [] };
     });
@@ -146,6 +147,18 @@ describe("project editor", () => {
     await user.type(fps, "120");
     await user.click(screen.getByRole("button", { name: "Save settings" }));
     expect(await screen.findByText("Max 60")).toBeInTheDocument();
+  });
+
+  it("approves a shot via the review endpoint and gates approved-only rendering", async () => {
+    const calls = setup();
+    renderApp("/projects/p1");
+    const user = userEvent.setup();
+    const card = await screen.findByTestId("scene-0");
+    expect(within(card).getByTestId("shot-status-0")).toHaveTextContent("draft");
+    expect(screen.getByRole("button", { name: "Render approved only" })).toBeDisabled();
+    await user.click(within(card).getByRole("button", { name: "Approve shot" }));
+    await waitFor(() => expect(calls.find((c) => c.path.endsWith("/review"))?.body).toMatchObject({ status: "approved" }));
+    expect(calls.find((c) => c.path.endsWith("/review"))?.contentType).toBe("application/json"); // FastAPI rejects JSON sent without it
   });
 
   it("starts a render and opens the task page", async () => {

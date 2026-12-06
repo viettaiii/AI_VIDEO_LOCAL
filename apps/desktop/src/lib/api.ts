@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import type { Asset, Channel, Health, Overlay, Project, ProjectDetail, Scene, SoundEffect, SystemInfo, Task } from "./types";
+import type { Asset, Channel, Health, Overlay, Project, ProjectDetail, QcResult, Scene, SoundEffect, SystemInfo, Task } from "./types";
 import { isActive } from "./types";
 
 declare global {
@@ -68,6 +68,8 @@ export const api = {
   deleteProject: (id: string) => request<void>(`/api/projects/${id}`, { method: "DELETE" }),
   createScene: (pid: string, b: Record<string, unknown>) =>
     request<Scene>(`/api/projects/${pid}/scenes`, json("POST", b)),
+  reviewScene: (pid: string, sid: string, b: { status: "draft" | "approved" | "rejected"; note?: string }) =>
+    request<Scene>(`/api/projects/${pid}/scenes/${sid}/review`, json("POST", b)),
   updateScene: (pid: string, sid: string, b: Record<string, unknown>) =>
     request<Scene>(`/api/projects/${pid}/scenes/${sid}`, json("PATCH", b)),
   deleteScene: (pid: string, sid: string) =>
@@ -88,10 +90,14 @@ export const api = {
   deleteAsset: (pid: string, aid: string) =>
     request<void>(`/api/projects/${pid}/assets/${aid}`, { method: "DELETE" }),
   assetUrl: (pid: string, aid: string) => `${API_URL}/api/projects/${pid}/assets/${aid}/content`,
-  startRender: (pid: string) => request<Task>(`/api/projects/${pid}/render`, { method: "POST" }),
+  startRender: (pid: string, requireApproved = false) =>
+    request<Task>(`/api/projects/${pid}/render${requireApproved ? "?require_approved=true" : ""}`, { method: "POST" }),
   tasks: (projectId?: string) => request<Task[]>(`/api/tasks${projectId ? `?project_id=${projectId}` : ""}`),
   task: (id: string) => request<Task>(`/api/tasks/${id}`),
   cancelTask: (id: string) => request<Task>(`/api/tasks/${id}/cancel`, { method: "POST" }),
+  applyPreset: (pid: string, preset: string) => request<Project>(`/api/projects/${pid}/apply-preset`, json("POST", { preset })),
+  taskQc: (id: string) => request<QcResult>(`/api/tasks/${id}/qc`),
+  metadataUrl: (id: string) => `${API_URL}/api/tasks/${id}/metadata`,
   downloadUrl: (id: string) => `${API_URL}/api/tasks/${id}/download`,
 };
 

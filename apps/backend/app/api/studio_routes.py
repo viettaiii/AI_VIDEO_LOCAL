@@ -29,6 +29,14 @@ def _dump(body, **kw):  # noqa: ANN001, ANN003
     return body.model_dump(exclude_unset=True, **kw)
 
 
+@router.post("/studio/seed/ua-hay")
+def seed_ua_hay_data(db: DB) -> dict:
+    """User-initiated, idempotent: creates the ỦA, HAY! starter data (draft only) if it is missing."""
+    from app.seed.ua_hay import seed_ua_hay
+
+    return seed_ua_hay(db)
+
+
 # ---- channel level ------------------------------------------------------------------------------
 @router.get("/channels/{channel_id}/overview")
 def channel_overview(channel_id: str, db: DB) -> dict:

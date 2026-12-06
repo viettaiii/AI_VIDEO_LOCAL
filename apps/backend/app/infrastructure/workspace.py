@@ -8,7 +8,7 @@ from pathlib import Path
 from app.core.errors import UnsafePathError
 
 _UUID_RE = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
-ASSET_SUBDIRS = {"image": "images", "audio": "audio"}
+ASSET_SUBDIRS = {"image": "images", "audio": "audio", "video": "videos"}
 
 
 class Workspace:

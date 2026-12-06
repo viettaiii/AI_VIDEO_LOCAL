@@ -8,6 +8,7 @@ export interface Call {
   method: string;
   path: string;
   body: unknown;
+  contentType?: string;
 }
 
 type Handler = (call: Call) => { status?: number; body?: unknown } | undefined;
@@ -22,7 +23,7 @@ export function mockBackend(handler: Handler): Call[] {
       const method = init?.method ?? "GET";
       let body: unknown = undefined;
       if (typeof init?.body === "string") body = JSON.parse(init.body);
-      const call = { method, path, body };
+      const call: Call = { method, path, body, contentType: new Headers(init?.headers).get("content-type") ?? undefined };
       calls.push(call);
       const base: { status?: number; body?: unknown } | undefined = path.startsWith("/api/health")
         ? { body: { status: "ok", version: "0.1.0", database: "ok", media_tools: { available: true } } }
@@ -57,7 +58,7 @@ export const channel = {
 export const project = {
   id: "p1", channel_id: "c1", name: "Demo", description: "", aspect_ratio: "9:16", width: 1080, height: 1920, fps: 30,
   image_fit: "contain", transition: "none", transition_duration: 0.5, subtitles_enabled: true, music_asset_id: null,
-  music_volume: 0.25, created_at: "2026-01-01T00:00:00Z", updated_at: "2026-01-01T00:00:00Z",
+  music_volume: 0.25, publish_title: "", publish_caption: "", publish_hashtags: [], created_at: "2026-01-01T00:00:00Z", updated_at: "2026-01-01T00:00:00Z",
 };
 
 export const task = {

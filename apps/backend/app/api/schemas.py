@@ -69,6 +69,9 @@ class ProjectUpdate(BaseModel):
     subtitles_enabled: bool | None = None
     music_asset_id: str | None = None
     music_volume: float | None = Field(default=None, ge=0, le=2)
+    publish_title: str | None = Field(default=None, max_length=300)
+    publish_caption: str | None = Field(default=None, max_length=4000)
+    publish_hashtags: list[str] | None = None
 
 
 class SceneOut(ORM):
@@ -79,6 +82,9 @@ class SceneOut(ORM):
     image_asset_id: str | None
     voice_asset_id: str | None
     subtitle_text: str = ""
+    review_status: str = "draft"
+    review_note: str = ""
+    revision: int = 1
 
 
 class AssetOut(ORM):
@@ -108,8 +114,15 @@ class ProjectOut(ORM):
     subtitles_enabled: bool
     music_asset_id: str | None
     music_volume: float
+    publish_title: str = ""
+    publish_caption: str = ""
+    publish_hashtags: list[str] = []
     created_at: datetime
     updated_at: datetime
+
+
+class PresetIn(BaseModel):
+    preset: str
 
 
 class OverlayIn(BaseModel):
@@ -179,6 +192,11 @@ class SceneUpdate(BaseModel):
     voice_asset_id: str | None = None
     subtitle_text: str | None = None
     position: int | None = Field(default=None, ge=0)
+
+
+class SceneReview(BaseModel):
+    status: Literal["approved", "rejected", "draft"]
+    note: str = Field(default="", max_length=2000)
 
 
 # ---- tasks

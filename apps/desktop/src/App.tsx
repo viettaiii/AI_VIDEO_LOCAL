@@ -1,4 +1,4 @@
-import { Route, Routes } from "react-router-dom";
+import { Navigate, Route, Routes } from "react-router-dom";
 import { Layout } from "./components/Layout";
 import { ChannelsPage } from "./pages/Channels";
 import { DashboardPage } from "./pages/Dashboard";
@@ -8,7 +8,6 @@ import { ProjectsPage } from "./pages/Projects";
 import { SettingsPage } from "./pages/Settings";
 import { BrandPage } from "./pages/studio/BrandPage";
 import { CharactersPage } from "./pages/studio/CharactersPage";
-import { ChannelDashboard } from "./pages/studio/ChannelDashboard";
 import { EpisodeDetailPage } from "./pages/studio/EpisodeDetailPage";
 import { EpisodesPage } from "./pages/studio/EpisodesPage";
 import { LocationsPage } from "./pages/studio/LocationsPage";
@@ -27,7 +26,7 @@ export function AppRoutes() {
         <Route path="projects/:projectId" element={<ProjectEditorPage />} />
         <Route path="studio" element={<StudioHome />} />
         <Route path="studio/:channelId" element={<StudioShell />}>
-          <Route index element={<ChannelDashboard />} />
+          <Route index element={<Navigate to="episodes" replace />} />
           <Route path="brand" element={<BrandPage />} />
           <Route path="series" element={<SeriesPage />} />
           <Route path="characters" element={<CharactersPage />} />

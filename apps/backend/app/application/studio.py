@@ -671,7 +671,13 @@ def create_video_project(db: Session, ws: Workspace, episode_id: str) -> Episode
     )
     for sc in ep.scenes:
         projects_svc.create_scene(
-            db, project.id, {"title": sc.title, "duration_seconds": max(0.5, sc.duration_seconds)}
+            db,
+            project.id,
+            {
+                "title": sc.title,
+                "duration_seconds": max(0.5, sc.duration_seconds),
+                "subtitle_text": "\n\n".join(d.line for d in sc.dialogue) or None,
+            },
         )
     ep.project_id = project.id
     db.commit()

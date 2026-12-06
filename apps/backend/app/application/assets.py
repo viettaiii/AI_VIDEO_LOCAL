@@ -18,6 +18,7 @@ IMAGE_CODECS = {
     "webp",
     "bmp",
 }  # ffprobe would otherwise "decode" arbitrary text as video (tty demuxer)
+VIDEO_EXT = {".mp4", ".mov", ".m4v", ".webm", ".mkv"}
 AUDIO_EXT = {".mp3", ".wav", ".m4a", ".aac", ".flac", ".ogg"}
 
 
@@ -44,11 +45,13 @@ def import_upload(
     suffix = Path(original).suffix.lower()
     if suffix in IMAGE_EXT:
         kind = "image"
+    elif suffix in VIDEO_EXT:
+        kind = "video"
     elif suffix in AUDIO_EXT:
         kind = "audio"
     else:
         raise ValidationFailed(
-            f"Unsupported file type {suffix or '(none)'}. Images: {sorted(IMAGE_EXT)}; audio: {sorted(AUDIO_EXT)}"
+            f"Unsupported file type {suffix or '(none)'}. Images: {sorted(IMAGE_EXT)}; video: {sorted(VIDEO_EXT)}; audio: {sorted(AUDIO_EXT)}"
         )
 
     dest = ws.new_asset_path(project_id, kind, suffix)
@@ -67,6 +70,15 @@ def import_upload(
             not info.has_video or info.codec not in IMAGE_CODECS or not info.width or not info.height
         ):
             raise ValidationFailed("File is not a valid image")
+        if kind == "video" and (
+            not info.has_video
+            or info.codec in IMAGE_CODECS
+            or not info.width
+            or not info.height
+            or not info.duration
+            or info.duration <= 0
+        ):
+            raise ValidationFailed("File is not a valid video clip")
         if kind == "audio" and not info.has_audio:
             raise ValidationFailed("File contains no audio stream")
     except Exception:
@@ -80,9 +92,9 @@ def import_upload(
         stored_name=dest.name,
         relative_path=ws.relative(dest),
         size_bytes=size,
-        duration_seconds=info.duration if kind == "audio" else None,
-        width=info.width if kind == "image" else None,
-        height=info.height if kind == "image" else None,
+        duration_seconds=info.duration if kind in ("audio", "video") else None,
+        width=info.width if kind != "audio" else None,
+        height=info.height if kind != "audio" else None,
     )
     db.add(asset)
     db.commit()
