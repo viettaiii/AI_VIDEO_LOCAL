@@ -1,0 +1,13 @@
+{
+  "name": "local-ai-content-studio",
+  "private": true,
+  "scripts": {
+    "dev": "bash scripts/dev.sh",
+    "dev:backend": "cd apps/backend && uv run python -m app.main",
+    "dev:desktop": "cd apps/desktop && npm run dev",
+    "dev:tauri": "cd apps/desktop && npm run tauri dev",
+    "test": "bash scripts/test-all.sh",
+    "install:all": "cd apps/backend && uv sync && cd ../desktop && npm install",
+    "test:e2e": "cd apps/desktop && npm run e2e"
+  }
+}

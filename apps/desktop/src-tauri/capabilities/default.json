@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "The UI only talks to the local backend over HTTP and uses no Tauri APIs, so no permissions are granted.",
+  "windows": ["main"],
+  "permissions": []
+}
